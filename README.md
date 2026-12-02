@@ -1,346 +1,316 @@
-# Deep Learning Under Distribution Shift: WILDS Camelyon17
+# Ảnh hưởng của Domain Shift lên mô hình Deep Learning: WILDS – Camelyon17
 
 ## 1. Giới thiệu dự án
 
-### 1.1. Mục tiêu
-Dự án khảo sát ảnh hưởng của domain shift đến khả năng tổng quát hóa của mô hình Deep Learning trên benchmark Camelyon17-WILDS. Dữ liệu gồm ảnh mô bệnh học được thu thập từ nhiều bệnh viện; mỗi bệnh viện được xem là một domain.
+Dự án nghiên cứu ảnh hưởng của dịch chuyển phân phối (Distribution Shift) đến khả năng tổng quát hóa của mô hình học sâu khi dữ liệu huấn luyện và dữ liệu đánh giá đến từ các bệnh viện khác nhau. Bộ dữ liệu Camelyon17-WILDS được sử dụng cho bài toán phân loại ảnh mô bệnh học, trong đó mỗi bệnh viện được xem là một miền dữ liệu (domain).
 
-Mô hình được huấn luyện trên các hospital thuộc tập training và đánh giá trên hospital khác để đo mức suy giảm hiệu suất khi phân phối dữ liệu thay đổi.
+### 1.1. Câu hỏi nghiên cứu
 
-### 1.2. Câu hỏi nghiên cứu
-- **Q1 – Domain shift:** Hiệu suất giảm bao nhiêu khi chuyển từ In-Distribution (ID) sang Out-of-Distribution (OOD)?
-- **Q2 – Data augmentation:** Augmentation có cải thiện khả năng tổng quát hóa OOD so với baseline không augmentation không?
-- **Q3 – Average risk hay worst-domain risk:** ERM và GroupDRO khác nhau thế nào khi xét loss trung bình giữa các domain và loss của domain tệ nhất?
+- **Q1 – Domain Shift:** Hiệu năng của mô hình suy giảm bao nhiêu khi chuyển từ dữ liệu trong phân phối (ID) sang dữ liệu ngoài phân phối (OOD)?
+- **Q2 – Data Augmentation:** Tăng cường dữ liệu có cải thiện khả năng tổng quát hóa ngoài phân phối không?
+- **Q3 – Average Risk và Worst-Domain Risk:** Tối ưu rủi ro trung bình hay rủi ro miền xấu nhất phù hợp hơn trong điều kiện dịch chuyển phân phối?
 
-### 1.3. Thiết kế thực nghiệm
-Dự án sử dụng ResNet-18 pretrained ImageNet, Cross Entropy và Adam. Bốn cấu hình:
+### 1.2. Thiết kế thực nghiệm
 
-| Cấu hình | Phương pháp | Augmentation |
+Các cấu hình sử dụng cùng kiến trúc ResNet-18 với trọng số khởi tạo từ ImageNet, hàm mất mát Cross Entropy và bộ tối ưu Adam. Hai yếu tố được khảo sát là phương pháp tối ưu và tăng cường dữ liệu.
+
+| Mã cấu hình | Phương pháp tối ưu | Tăng cường dữ liệu |
 |---|---|---|
-| erm | ERM | Không |
-| erm_aug | ERM | Có |
-| group_dro | GroupDRO | Không |
-| group_dro_aug | GroupDRO | Có |
+| `erm` | ERM | Không |
+| `erm_aug` | ERM | Có |
+| `group_dro` | Group DRO | Không |
+| `group_dro_aug` | Group DRO | Có |
 
-Cấu hình thực nghiệm chính trong hướng dẫn: **15 epochs, batch size 16, seeds 42, 123, 2026**. Chạy ít epoch chỉ để kiểm tra pipeline, không thay thế kết quả thực nghiệm chính.
+ERM tối thiểu hóa mất mát trung bình trên các mẫu huấn luyện. Group DRO hướng đến giảm rủi ro của nhóm có mất mát lớn nhất bằng cách điều chỉnh trọng số giữa các nhóm bệnh viện trong quá trình huấn luyện.
 
-## 2. Dataset
+| Tham số | Cấu hình thực nghiệm |
+|---|---|
+| Kiến trúc | ResNet-18, pretrained ImageNet |
+| Hàm mất mát | Cross Entropy |
+| Bộ tối ưu | Adam |
+| Số lớp đầu ra | 2 |
+| Số vòng huấn luyện | 15 epoch |
+| Kích thước lô | 16 |
+| Tốc độ học | `1e-4` |
+| Seed | 42, 123, 2026 |
+| Số lượt chạy theo thiết kế | 4 cấu hình × 3 seed = 12 |
+| Tiêu chí chọn checkpoint | Độ chính xác kiểm định ID |
+
+## 2. Bộ dữ liệu và cách phân chia
 
 ### 2.1. Camelyon17-WILDS
-Camelyon17-WILDS gồm ảnh RGB mô bệnh học hạch bạch huyết, dùng để phân loại vùng mô có chứa mô khối u hay không.
 
-- Input: ảnh RGB 96 × 96.
-- Target: nhãn nhị phân.
-- Domain: bệnh viện thu thập ảnh.
-- Metadata: chứa hospital ID, dùng cho GroupDRO và đánh giá theo domain.
+Camelyon17-WILDS gồm các vùng ảnh RGB mô bệnh học hạch bạch huyết kích thước 96 × 96 điểm ảnh. Bài toán phân loại nhị phân xác định sự hiện diện của mô ung thư ở vùng trung tâm 32 × 32 điểm ảnh. Metadata chứa mã bệnh viện, được sử dụng để phân nhóm trong Group DRO và đánh giá hiệu năng theo miền, không phải nhãn cần dự đoán.
 
-Khác biệt giữa bệnh viện có thể đến từ quy trình xử lý mẫu, nhuộm màu và thu nhận ảnh; đây là nguồn domain shift cần khảo sát.
+Sự khác biệt về quy trình chuẩn bị tiêu bản, nhuộm màu và thiết bị thu nhận ảnh giữa các bệnh viện tạo ra bối cảnh dịch chuyển phân phối trong thực nghiệm.
 
-Nguồn tham khảo:
-- Dataset: https://wilds.stanford.edu/datasets/
-- WILDS source code: https://github.com/p-lambda/wilds
-- Paper: https://proceedings.mlr.press/v139/koh21a.html
+### 2.2. Phân chia dữ liệu
 
-### 2.2. Các split được sử dụng
-
-| Split trong code | Hospital | Vai trò |
+| Split trong mã nguồn | Bệnh viện | Vai trò |
 |---|---|---|
-| train | H0, H3, H4 | Huấn luyện |
-| id_val | H0, H3, H4 | Validation ID và chọn checkpoint |
-| val | H1 | Validation OOD |
-| test | H2 | Held-out test, chỉ báo cáo sau khi chốt mô hình |
+| `train` | H0, H3, H4 | Huấn luyện mô hình |
+| `id_val` | H0, H3, H4 | Kiểm định ID và lựa chọn checkpoint |
+| `val` | H1 | Kiểm định OOD |
+| `test` | H2 | Kiểm tra OOD cuối cùng |
 
-Q3 chính được tính trên bốn hospital validation H0, H3, H4, H1. H2 thuộc test được báo cáo riêng; không gộp H2 vào Q3 validation, không dùng H2 để chọn checkpoint hoặc tuning.
+Dữ liệu huấn luyện và kiểm định ID đến từ cùng các bệnh viện nhưng thuộc các tập mẫu riêng biệt. H1 và H2 không tham gia cập nhật tham số mô hình. Q3 được đánh giá trên bốn bệnh viện kiểm định H0, H1, H3 và H4; H2 được giữ riêng để kiểm tra cuối cùng, không sử dụng khi lựa chọn checkpoint hoặc điều chỉnh siêu tham số.
 
-> Mapping split/hospital trên là cấu hình Camelyon17-WILDS mà code hiện tại kỳ vọng. Nếu thay phiên bản WILDS hoặc dữ liệu, cần kiểm tra lại metadata và thống kê domain.
+Nếu thay đổi phiên bản bộ dữ liệu hoặc WILDS, cần kiểm tra lại cách phân chia và mã bệnh viện trong metadata.
 
-## 3. Cấu trúc thư mục
+## 3. Cấu trúc dự án
 
-    hoc-sau-camelyon17/
-    ├── data/                 # Dataset WILDS, không commit lên Git
-    ├── results/              # Kết quả local, không commit checkpoint/log
-    ├── dataset.py            # Dataset, transforms, DataLoader, domain stats
-    ├── model.py              # ResNet-18
-    ├── train.py              # Một epoch ERM và GroupDRO
-    ├── evaluate.py           # Metrics tổng thể và theo hospital
-    ├── experiments.py        # Điều phối train/evaluate, checkpoint, CSV
-    ├── analysis.py            # Phân tích Q1-Q3 và tạo biểu đồ
-    ├── requirements.txt      # Thư viện Python
-    ├── .gitignore
-    └── README.md
+Cấu trúc các thành phần chính của quy trình huấn luyện và đánh giá:
 
-### Thư mục kết quả
-Mỗi lần chạy cần chỉ định rõ results directory. Trên Google Colab của dự án, thư mục kết quả thống nhất là:
+```text
+hoc-sau-camelyon17/
+├── data/                  # Dữ liệu được chuẩn bị khi chạy
+│   └── camelyon17_v1.0/
+│       ├── metadata.csv
+│       └── patches/
+├── results/               # Thư mục đầu ra khi chạy cục bộ
+├── dataset.py             # Tải dữ liệu, biến đổi ảnh, DataLoader
+├── model.py               # Kiến trúc mô hình ResNet-18
+├── train.py               # Huấn luyện ERM và Group DRO
+├── evaluate.py            # Đánh giá tổng thể và theo bệnh viện
+├── experiments.py         # Điều phối thực nghiệm và lưu checkpoint
+├── analysis.py            # Tổng hợp Q1–Q3 và trực quan hóa
+├── requirements.txt       # Các thư viện cần thiết
+├── .gitignore             # Quy tắc loại trừ tệp khỏi Git
+└── README.md              # Tài liệu mô tả dự án
+```
 
-    /content/drive/MyDrive/hoc-sau-results
+`data/` và `results/` là các thư mục làm việc, không nhất thiết có sẵn khi tải mã nguồn. Thư mục kết quả có thể được thay đổi bằng tham số `--results-dir`.
 
-Các tệp chính do experiments.py tạo:
-- metrics.csv: một dòng cho mỗi model/seed, gồm ID/OOD/test metrics và risk theo validation/hospital.
-- domain_stats.csv: số mẫu và tỷ lệ tumor theo split/hospital.
-- {model}_seed{seed}_best.pth: trọng số tốt nhất theo ID validation.
-- {model}_seed{seed}_latest.pt: trạng thái resume gồm model, optimizer, epoch, history, run config và group weights (nếu dùng GroupDRO).
-- {model}_seed{seed}_history.json: train loss, ID validation và OOD validation theo epoch.
+### 3.1. Luồng thực hiện
 
-Các biểu đồ do analysis.py tạo:
-- q1_id_ood_accuracy.png: ID validation so với OOD validation accuracy.
-- q1_loss_curves.png: train loss, ID validation loss và OOD validation loss theo epoch.
-- q3_validation_risk.png: average risk và worst-domain risk trên bốn hospital validation.
-- q3_validation_hospital_accuracy.png: accuracy theo từng hospital validation.
-- q3_all5_posthoc_accuracy.png: accuracy năm hospital, gồm H2 test; chỉ là biểu đồ hậu nghiệm.
+```mermaid
+flowchart TD
+    A[experiments.py] --> B[dataset.py: Chuẩn bị dữ liệu]
+    A --> C[model.py: Khởi tạo ResNet-18]
+    B --> D[train.py: Huấn luyện ERM hoặc Group DRO]
+    C --> D
+    D --> E[evaluate.py: Kiểm định ID và OOD]
+    E --> F[experiments.py: Lưu checkpoint và lịch sử]
+    F --> G[Đánh giá checkpoint tốt nhất]
+    G --> H[metrics.csv]
+    H --> I[analysis.py: Phân tích Q1–Q3]
+    F --> I
+```
 
 ## 4. Mô tả các file Python
 
-### 4.1. dataset.py – Quản lý dữ liệu
-- Gọi wilds.get_dataset(dataset="camelyon17") để truy cập benchmark.
-- Kiểm tra archive có sẵn và ưu tiên dùng dữ liệu đã giải nén hoặc archive được chỉ định.
-- Tạo bốn split: train, id_val, val, test.
-- Xây dựng DataLoader, lấy chỉ số metadata hospital và xác định số nhóm.
-- Cung cấp get_domain_stats() để thống kê số mẫu, số mẫu tumor/non-tumor và tỷ lệ tumor theo split/hospital.
+### 4.1. `dataset.py` – Quản lý dữ liệu
 
-Transform đánh giá gồm resize 96×96, ToTensor và chuẩn hóa ImageNet. Khi bật augmentation cho training, code thêm RandomHorizontalFlip, RandomVerticalFlip, RandomRotation và ColorJitter. Validation/test luôn dùng transform cố định, không augmentation.
+- Gọi `wilds.get_dataset(dataset="camelyon17")` để truy cập bộ chuẩn.
+- Kiểm tra archive có sẵn, ưu tiên dữ liệu đã giải nén hoặc archive được chỉ định.
+- Tạo bốn tập dữ liệu: `train`, `id_val`, `val`, `test`.
+- Xây dựng DataLoader, lấy mã bệnh viện từ metadata và xác định số nhóm dữ liệu.
+- Cung cấp `get_domain_stats()` để thống kê số mẫu, số mẫu có/không có mô ung thư và tỷ lệ mẫu dương tính theo tập dữ liệu và bệnh viện.
 
-### 4.2. model.py – Xây dựng mô hình
-Định nghĩa ResNet-18 với trọng số pretrained ImageNet (ResNet18_Weights.DEFAULT), thay fully-connected layer cuối để dự đoán hai lớp. Lần đầu khởi tạo có thể cần Internet để tải pretrained weights nếu chúng chưa có trong cache.
+Phép biến đổi dùng khi đánh giá gồm đưa ảnh về kích thước 96 × 96, `ToTensor` và chuẩn hóa ImageNet. Khi bật tăng cường dữ liệu, chương trình bổ sung các phép biến đổi sau cho tập huấn luyện:
 
-### 4.3. train.py – Huấn luyện một epoch
-**ERM:** tính Cross Entropy trung bình trên các mẫu trong minibatch và cập nhật mô hình bằng backpropagation.
+| Phép biến đổi | Chức năng |
+|---|---|
+| `RandomHorizontalFlip` | Lật ảnh theo chiều ngang |
+| `RandomVerticalFlip` | Lật ảnh theo chiều dọc |
+| `RandomRotation` | Xoay ảnh |
+| `ColorJitter` | Thay đổi đặc điểm màu sắc |
 
-**GroupDRO:** duy trì trọng số cho các hospital thuộc training; cập nhật trọng số theo multiplicative update dựa trên group loss. Loss minibatch được chuẩn hóa trên những nhóm xuất hiện trong batch.
+Tập kiểm định và kiểm tra luôn sử dụng phép biến đổi cố định, không áp dụng tăng cường dữ liệu.
 
-**Giới hạn triển khai:** đây là stochastic minibatch approximation của GroupDRO, không phải phép tối ưu full-batch chính xác. Vì minibatch có thể chứa tập hospital khác nhau, kết quả cần được đánh giá qua nhiều seed và cần mô tả đúng giới hạn này trong báo cáo. Training loss được log là sample-average Cross Entropy để theo dõi, không phải GroupDRO objective.
+### 4.2. `model.py` – Xây dựng mô hình
 
-### 4.4. evaluate.py – Đánh giá mô hình
-Tính Accuracy, AUROC, Cross Entropy Loss, số mẫu và metrics theo từng hospital (risk và accuracy).
+Định nghĩa ResNet-18 với trọng số huấn luyện trước trên ImageNet (`ResNet18_Weights.DEFAULT`), thay lớp kết nối đầy đủ cuối cùng để tạo hai đầu ra cho bài toán phân loại nhị phân. Cùng một kiến trúc được sử dụng cho cả bốn cấu hình thực nghiệm. Lần khởi tạo đầu tiên có thể cần Internet để tải trọng số nếu chưa có trong bộ nhớ đệm.
 
-- evaluate_validation_domains() gộp H0/H3/H4 từ ID validation với H1 từ OOD validation để tính average risk, worst-domain risk, worst risk trên nhóm seen/unseen và worst accuracy.
-- evaluate_all_hospitals() bổ sung H2 test cho báo cáo hậu nghiệm, không dùng chọn mô hình.
+### 4.3. `train.py` – Huấn luyện một epoch
 
-Average Group Risk là trung bình không trọng số của Cross Entropy risk từng hospital. Worst-Domain Risk là risk lớn nhất trong các hospital thuộc tập đang xét.
+**ERM:** Tính Cross Entropy trung bình trên các mẫu trong minibatch, thực hiện lan truyền ngược và cập nhật tham số mô hình.
 
-### 4.5. experiments.py – Điều phối thí nghiệm
-Đây là entry point chính. File này:
-1. Đọc tham số command line: epochs, batch size, learning rate, seeds, runs, data/results paths.
-2. Thiết lập random seeds.
-3. Tạo DataLoader baseline và DataLoader augmentation riêng khi cần.
-4. Khởi tạo ResNet-18, Adam và group weights.
-5. Gọi hàm train tương ứng trong train.py.
-6. Đánh giá ID validation và OOD validation sau mỗi epoch.
-7. Chọn best.pth theo **ID validation accuracy**; không chọn theo OOD test.
-8. Lưu latest.pt để resume và history.json để phân tích.
-9. Đánh giá checkpoint tốt nhất trên ID validation, OOD validation và test.
-10. Tính Q3 validation-only, thống kê năm hospital hậu nghiệm và cập nhật metrics.csv.
+**Group DRO:** Duy trì trọng số cho các nhóm bệnh viện thuộc tập huấn luyện, cập nhật trọng số bằng quy tắc nhân (multiplicative update) dựa trên mất mát từng nhóm. Hàm mục tiêu của minibatch sử dụng trọng số được chuẩn hóa trên những nhóm xuất hiện trong batch.
 
-Khi chạy lại cùng model/seed trong cùng results directory, dòng tương ứng trong metrics.csv được cập nhật và checkpoint cùng tên có thể bị ghi đè. Hãy sao lưu trước nếu cần giữ kết quả cũ.
+**Đặc điểm triển khai:** Group DRO được xấp xỉ theo minibatch (stochastic minibatch approximation), không phải phép tối ưu full-batch chính xác. Giá trị mất mát huấn luyện được ghi vào lịch sử là Cross Entropy trung bình theo mẫu, không phải giá trị hàm mục tiêu có trọng số của Group DRO. Nhờ đó, các đường mất mát được trình bày theo cùng loại chỉ số giữa hai phương pháp.
 
-### 4.6. analysis.py – Phân tích kết quả Q1–Q3
-File này **không huấn luyện lại mô hình**. Nó đọc metrics.csv và các history JSON trong results directory để:
-- **Q1:** tổng hợp ID/OOD Accuracy, AUROC, gap tuyệt đối, relative accuracy drop và loss change theo model; báo cáo mean ± standard deviation qua seeds.
-- **Q2:** ghép cặp cùng seed giữa erm và erm_aug, cũng như group_dro và group_dro_aug; tính delta augmentation cho OOD Accuracy/AUROC/Loss và ID metrics.
-- **Q3:** tổng hợp average risk, worst-domain risk, worst seen/unseen risk trên bốn hospital validation. Nếu metrics cũ thiếu cột validation-4, script cảnh báo và không coi all-five risk là Q3 chính.
-- Tạo các biểu đồ PNG được liệt kê ở mục 3.
+### 4.4. `evaluate.py` – Đánh giá mô hình
 
-Chạy sau khi thí nghiệm hoàn tất: python analysis.py --results-dir <thư_mục_kết_quả>.
+Tính Accuracy, AUROC, Cross Entropy Loss, số lượng mẫu, rủi ro và độ chính xác theo từng bệnh viện.
 
-### 4.7. requirements.txt và .gitignore
-requirements.txt liệt kê PyTorch, Torchvision, WILDS, scikit-learn, NumPy, Pandas, Matplotlib và tqdm. .gitignore giúp tránh commit dataset, checkpoint, log và tệp runtime lớn; vẫn cần kiểm tra git status trước khi push.
+- `evaluate_validation_domains()`: tổng hợp H0, H3, H4 từ kiểm định ID và H1 từ kiểm định OOD; tính rủi ro trung bình theo miền, rủi ro miền xấu nhất, rủi ro lớn nhất trên miền đã quan sát/chưa quan sát và độ chính xác thấp nhất theo miền.
+- `evaluate_all_hospitals()`: bổ sung H2 từ tập kiểm tra để phân tích hậu nghiệm trên cả năm bệnh viện; không sử dụng để chọn checkpoint.
 
-## 5. Cài đặt môi trường
+Average Group Risk là trung bình cộng không trọng số của Cross Entropy risk từng bệnh viện. Worst-Domain Risk là rủi ro lớn nhất trong tập bệnh viện đang xét.
 
-### 5.1. Cài thư viện
+### 4.5. `experiments.py` – Điều phối thí nghiệm
 
-    python -m venv .venv
+Đây là tệp thực thi chính (entry point), điều phối toàn bộ quy trình từ chuẩn bị dữ liệu đến đánh giá và lưu kết quả:
 
-Windows:
-    .venv\Scripts\activate
+1. Đọc tham số dòng lệnh: số epoch, batch size, learning rate, seed, cấu hình thực nghiệm và đường dẫn dữ liệu/đầu ra.
+2. Thiết lập seed ngẫu nhiên.
+3. Tạo DataLoader cho cấu hình cơ sở và cấu hình có tăng cường dữ liệu khi cần.
+4. Khởi tạo ResNet-18, bộ tối ưu Adam và trọng số nhóm nếu dùng Group DRO.
+5. Gọi hàm huấn luyện tương ứng trong `train.py`.
+6. Đánh giá trên tập kiểm định ID và OOD sau mỗi epoch.
+7. Chọn checkpoint `best.pth` theo độ chính xác kiểm định ID, không dùng tập kiểm tra H2.
+8. Lưu `latest.pt` để tiếp tục huấn luyện và `history.json` để theo dõi diễn biến mất mát.
+9. Đánh giá checkpoint tốt nhất trên các tập `id_val`, `val` và `test`.
+10. Tính các chỉ số Q3 trên bốn bệnh viện kiểm định, thống kê bổ sung năm bệnh viện và cập nhật `metrics.csv`.
 
-Linux/macOS:
-    source .venv/bin/activate
+Tệp hỗ trợ `--resume` để tiếp tục huấn luyện từ checkpoint tương thích và `--evaluate-only` để đánh giá lại trọng số đã lưu mà không huấn luyện. Khi chạy lại cùng cấu hình và seed trong cùng thư mục đầu ra, các tệp tương ứng có thể bị cập nhật hoặc ghi đè.
 
-Cài thư viện:
-    pip install -r requirements.txt
+### 4.6. `analysis.py` – Phân tích Q1–Q3 và trực quan hóa
 
-Nếu dùng GPU NVIDIA, cài PyTorch/Torchvision tương thích CUDA theo hướng dẫn: https://pytorch.org/get-started/locally/
+Tệp này không huấn luyện lại mô hình. Chương trình đọc `metrics.csv` và các tệp `*_history.json` trong thư mục kết quả để thực hiện:
 
-Kiểm tra GPU:
-    python -c "import torch; print('CUDA:', torch.cuda.is_available()); print('Device:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+- **Q1:** tổng hợp độ chính xác ID/OOD và mức suy giảm tuyệt đối theo điểm phần trăm; vẽ diễn biến mất mát huấn luyện, kiểm định ID và kiểm định OOD theo từng cấu hình, với đường trung bình và vùng ±1 độ lệch chuẩn mẫu khi có đủ lịch sử.
+- **Q2:** ghép cặp cùng seed giữa `erm` và `erm_aug`, đồng thời giữa `group_dro` và `group_dro_aug`; tính mức thay đổi độ chính xác OOD trung bình và thông báo số cặp seed hợp lệ.
+- **Q3:** tổng hợp `avg_risk_val4`, `worst_risk_val4` và độ chính xác tại H0, H1, H3, H4; kiểm tra mức độ đầy đủ của dữ liệu theo cấu hình và seed. Không sử dụng rủi ro trên cả năm bệnh viện để thay thế chỉ số Q3 chính.
+- Tạo hai tệp CSV tổng hợp và các biểu đồ PNG được liệt kê tại mục 5.2.
 
-### 5.2. Chuẩn bị dataset
-Có thể để WILDS tải dataset vào data/ trong lần chạy đầu (cần Internet và đủ dung lượng), hoặc dùng archive đã tải sẵn. Trên Colab, archive là:
+Chương trình kiểm tra cặp cấu hình/seed trùng lặp, chuyển các cột chỉ số cần thiết về kiểu số và cảnh báo dữ liệu Q3 thiếu. Giá trị thiếu không được diễn giải là rủi ro hoặc độ chính xác bằng 0. Các giá trị trung bình trên biểu đồ được tính từ dữ liệu hợp lệ của từng chỉ số; nếu thiếu một số lượt chạy, cần lưu ý khi so sánh. Tệp `metrics.csv` gốc không bị thay đổi.
 
-    /content/drive/MyDrive/camelyon17_v1.0.tar.gz
+AUROC, mất mát tổng hợp và rủi ro trên miền đã/chưa quan sát vẫn được lưu trong dữ liệu đầu ra của quá trình đánh giá; phiên bản `analysis.py` hiện tại không tự động tạo bảng tổng hợp riêng cho tất cả các chỉ số này.
 
-Nếu dữ liệu đã giải nén, thư mục được code kỳ vọng là:
+### 4.7. `requirements.txt` và `.gitignore`
 
-    /content/hoc-sau-camelyon17/data/camelyon17_v1.0/
+`requirements.txt` khai báo các thư viện cần thiết như PyTorch, Torchvision, WILDS, scikit-learn, NumPy, Pandas, Matplotlib và tqdm. `.gitignore` định nghĩa các tệp và thư mục không đưa vào quản lý phiên bản, chẳng hạn dữ liệu, checkpoint và tệp phát sinh khi chạy chương trình.
 
-Bên trong cần có metadata.csv và thư mục patches/. Nếu đã giải nén đầy đủ, không cần truyền --archive-path.
+## 5. Các tệp đầu ra
 
-## 6. Cách chạy project
+### 5.1. Tệp do `experiments.py` tạo
 
-### 6.1. Chạy thử để kiểm tra pipeline
-Ví dụ chạy ERM một seed trong 1 epoch để kiểm tra môi trường (không phải kết quả chính thức):
+| Tệp | Nội dung |
+|---|---|
+| `metrics.csv` | Các chỉ số đánh giá theo cấu hình và seed, gồm ID, OOD, test và rủi ro theo bệnh viện |
+| `domain_stats.csv` | Thống kê số mẫu và tỷ lệ nhãn theo tập dữ liệu và bệnh viện |
+| `{model}_seed{seed}_best.pth` | Trọng số mô hình tốt nhất theo độ chính xác kiểm định ID |
+| `{model}_seed{seed}_latest.pt` | Trạng thái tiếp tục huấn luyện, gồm mô hình, bộ tối ưu, epoch, lịch sử, cấu hình và trọng số nhóm nếu có |
+| `{model}_seed{seed}_history.json` | Lịch sử mất mát huấn luyện và các chỉ số kiểm định ID/OOD theo epoch |
 
-    python experiments.py --epochs 1 --batch-size 16 --seeds 42 --runs erm --data-dir data --results-dir results/smoke_test
+### 5.2. Tệp do `analysis.py` tạo
 
-### 6.2. Cấu hình thực nghiệm chính: 15 epochs, 3 seeds
-Các lệnh dưới đây chạy đến tổng cộng 15 epochs, batch size 16. Chạy toàn bộ bốn cấu hình:
+| Tệp | Nội dung |
+|---|---|
+| `analysis_summary.csv` | Tổng hợp độ chính xác ID/OOD, mức suy giảm và rủi ro Q3 theo cấu hình |
+| `q3_data_completeness.csv` | Kiểm tra sự đầy đủ của các chỉ số Q3 theo từng cấu hình và seed |
+| `q1_id_ood_accuracy.png` | So sánh độ chính xác kiểm định ID và OOD |
+| `q1_loss_curves.png` | Diễn biến mất mát của bốn cấu hình |
+| `q2_augmentation_ood_delta.png` | Mức cải thiện độ chính xác OOD nhờ tăng cường dữ liệu |
+| `q3_validation_risk.png` | So sánh rủi ro trung bình và rủi ro miền xấu nhất |
+| `q3_validation_hospital_accuracy.png` | Độ chính xác tại bốn bệnh viện kiểm định |
+| `q3_all5_posthoc_accuracy.png` | Phân tích bổ sung độ chính xác tại năm bệnh viện, gồm H2 |
 
-    python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs erm erm_aug group_dro group_dro_aug --data-dir data --results-dir results/main
+Hai biểu đồ Q3 kiểm định được tạo khi có ít nhất một lượt chạy đầy đủ các chỉ số cần thiết. Biểu đồ năm bệnh viện yêu cầu các cột `acc_h0` đến `acc_h4`; biểu đồ mất mát cần các tệp lịch sử huấn luyện để hiển thị đường cong.
 
-Có thể chạy riêng từng cấu hình bằng cách thay giá trị --runs, ví dụ:
+## 6. Cài đặt và thực thi
 
-    python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs group_dro --data-dir data --results-dir results/main
+### 6.1. Môi trường và dữ liệu
 
-Các cấu hình giữ cùng kiến trúc, batch size, learning rate mặc định 1e-4, epoch và seed để hỗ trợ so sánh paired. Kết quả vẫn có thể dao động theo seed; cần báo cáo mean và standard deviation.
+Dự án sử dụng Python, PyTorch và WILDS, có thể chạy cục bộ hoặc trên Google Colab. GPU hỗ trợ CUDA được khuyến nghị để huấn luyện.
 
-### 6.3. Chạy trên Google Colab với dữ liệu và kết quả trên Drive
+```bash
+git clone https://github.com/K17A1MinhQuan/hoc-sau-camelyon17.git
+cd hoc-sau-camelyon17
+pip install -r requirements.txt
+```
 
-Mount Drive:
+WILDS có thể tải dữ liệu khi cần hoặc sử dụng archive đã tải sẵn. Dữ liệu sau giải nén cần nằm trong `data/camelyon17_v1.0/`, chứa `metadata.csv` và `patches/`. Khi dùng archive riêng, truyền đường dẫn thông qua `--archive-path`.
 
-    from google.colab import drive
-    drive.mount('/content/drive')
+### 6.2. Các lệnh thực thi chính
 
-Thiết lập và kiểm tra đường dẫn:
+Huấn luyện toàn bộ bốn cấu hình:
 
-    from pathlib import Path
+```bash
+python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs erm erm_aug group_dro group_dro_aug --data-dir data --results-dir results/main
+```
 
-    PROJECT = Path('/content/hoc-sau-camelyon17')
-    DATA = PROJECT / 'data'
-    RESULTS = Path('/content/drive/MyDrive/hoc-sau-results')
-    RESULTS.mkdir(parents=True, exist_ok=True)
+Có thể thay `--runs` và `--seeds` để chạy một phần thiết kế thực nghiệm. Khi dùng `--resume`, `--epochs` là tổng số epoch mục tiêu, không phải số epoch bổ sung. Cần sử dụng checkpoint `latest.pt` có cấu hình tương thích, không thay thế bằng `best.pth`.
 
-    assert (DATA / 'camelyon17_v1.0' / 'metadata.csv').exists()
-    assert (DATA / 'camelyon17_v1.0' / 'patches').exists()
-    print('Project:', PROJECT)
-    print('Data:', DATA)
-    print('Results:', RESULTS)
+Đánh giá lại checkpoint mà không huấn luyện:
 
-Nếu dữ liệu đã giải nén tại vị trí trên, chạy toàn bộ thí nghiệm chính:
+```bash
+python experiments.py --evaluate-only --checkpoint-dir results/main --results-dir results/re_evaluation --runs erm erm_aug group_dro group_dro_aug --seeds 42 123 2026 --data-dir data
+```
 
-    %cd /content/hoc-sau-camelyon17
-    !python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs erm erm_aug group_dro group_dro_aug --data-dir /content/hoc-sau-camelyon17/data --results-dir /content/drive/MyDrive/hoc-sau-results
+Phân tích và tạo biểu đồ sau khi có dữ liệu đầu ra:
 
-Nếu chỉ muốn chạy GroupDRO:
+```bash
+python analysis.py --results-dir results/main
+```
 
-    !python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs group_dro --data-dir /content/hoc-sau-camelyon17/data --results-dir /content/drive/MyDrive/hoc-sau-results
+`--results-dir` cần trỏ đến thư mục chứa `metrics.csv` và lịch sử huấn luyện tương ứng. Chạy lại cùng cấu hình và seed có thể cập nhật dòng chỉ số và ghi đè checkpoint cùng tên, do đó nên sử dụng thư mục riêng khi cần bảo toàn một lần thực nghiệm trước.
 
-Nếu chưa giải nén nhưng có archive trên Drive, truyền đường dẫn archive:
+### 6.3. Đường dẫn trên Google Colab
 
-    !python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs erm erm_aug group_dro group_dro_aug --data-dir /content/hoc-sau-camelyon17/data --archive-path /content/drive/MyDrive/camelyon17_v1.0.tar.gz --results-dir /content/drive/MyDrive/hoc-sau-results
+| Thành phần | Đường dẫn sử dụng trong dự án |
+|---|---|
+| Mã nguồn | `/content/hoc-sau-camelyon17` |
+| Thư mục dữ liệu | `/content/hoc-sau-camelyon17/data` |
+| Archive trên Drive | `/content/drive/MyDrive/camelyon17_v1.0.tar.gz` |
+| Thư mục đầu ra | `/content/drive/MyDrive/hoc-sau-results` |
 
-Loader ưu tiên dữ liệu đã giải nén nếu thấy metadata.csv và patches/. Nếu chỉ thấy archive, WILDS có thể cần giải nén/tổ chức dữ liệu; hãy kiểm tra dung lượng và cấu trúc trước khi để thư viện tải lại dữ liệu.
-
-### 6.4. Resume khi phiên Colab bị ngắt
---epochs 15 là **tổng số epoch mục tiêu**, không phải số epoch cộng thêm. Ví dụ checkpoint đã lưu epoch 7 thì chạy lại cùng lệnh với --resume để tiếp tục từ epoch 8 đến epoch 15:
-
-    %cd /content/hoc-sau-camelyon17
-    !python experiments.py --epochs 15 --batch-size 16 --seeds 2026 --runs group_dro --resume --data-dir /content/hoc-sau-camelyon17/data --results-dir /content/drive/MyDrive/hoc-sau-results
-
-Chỉ resume checkpoint có run_config tương thích với method, augmentation, batch size, learning rate và training implementation version hiện tại. Checkpoint legacy không có cấu hình tương thích sẽ bị từ chối có chủ đích. Không thể resume chính xác từ best.pth vì file này chỉ chứa model weights; cần latest.pt để khôi phục optimizer, epoch và group weights.
-
-Nếu latest checkpoint bị hỏng, không xóa ngay. Sao lưu và kiểm tra trước; không đổi tên best.pth thành latest.pt vì hai file lưu trạng thái khác nhau.
-
-### 6.5. Bảo toàn checkpoint cũ trước khi chạy lại
-Các lần chạy cùng model/seed trong cùng results directory có thể ghi đè checkpoint và cập nhật dòng tương ứng trong metrics.csv. Trước khi chạy lại cấu hình bị ảnh hưởng bởi lỗi augmentation/GroupDRO cũ, sao lưu các tệp trong chính thư mục Drive:
-
-    from pathlib import Path
-    import shutil
-
-    root = Path('/content/drive/MyDrive/hoc-sau-results')
-    patterns = [
-        'erm_aug_seed*_best.pth', 'erm_aug_seed*_latest.pt', 'erm_aug_seed*_history.json',
-        'group_dro_seed*_best.pth', 'group_dro_seed*_latest.pt', 'group_dro_seed*_history.json',
-        'group_dro_aug_seed*_best.pth', 'group_dro_aug_seed*_latest.pt', 'group_dro_aug_seed*_history.json',
-    ]
-    for pattern in patterns:
-        for src in root.glob(pattern):
-            dst = src.with_name(src.name + '.legacy')
-            if not dst.exists():
-                shutil.copy2(src, dst)
-            print(src.name, '->', dst.name)
-
-Sau khi backup, huấn luyện lại các cấu hình bị ảnh hưởng bằng code hiện tại, không dùng --resume:
-
-    !python experiments.py --epochs 15 --batch-size 16 --seeds 42 123 2026 --runs erm_aug group_dro group_dro_aug --data-dir /content/hoc-sau-camelyon17/data --results-dir /content/drive/MyDrive/hoc-sau-results
-
-ERM baseline cũ có thể giữ nếu được tạo từ cùng kiến trúc, baseline transform và cấu hình tương ứng. Không dùng kết quả augmentation cũ làm bằng chứng Q2 nếu augmentation chưa thực sự được áp dụng.
-
-### 6.6. Đánh giá lại checkpoint và phân tích Q1–Q3
-Chỉ đánh giá lại checkpoint tốt nhất đã có, không huấn luyện:
-
-    python experiments.py --evaluate-only --checkpoint-dir /path/to/old_results --results-dir results/re_evaluation --runs erm erm_aug group_dro group_dro_aug --seeds 42 --data-dir data
-
---evaluate-only đọc best.pth từ checkpoint directory và đánh giá ID validation, OOD validation, test. Nó không kiểm chứng lại cách mô hình đã được huấn luyện; đánh giá lại checkpoint legacy không thể sửa lỗi augmentation hoặc thuật toán trong quá trình train. Dùng results directory riêng để không trộn kết quả cũ với kết quả corrected. Nếu model/seed trùng nhau, metrics tương ứng trong file đích sẽ được cập nhật.
-
-Sau khi thí nghiệm hoàn tất, phân tích kết quả:
-
-    python analysis.py --results-dir results/main
-
-Trên Colab:
-
-    !python analysis.py --results-dir /content/drive/MyDrive/hoc-sau-results
-
-Các bảng và biểu đồ được ghi vào cùng results directory; script không train lại mô hình.
+Khi chạy trên Colab, kết nối Google Drive trước khi sử dụng đường dẫn trên Drive và thay các tham số đường dẫn trong lệnh tương ứng. Nếu dữ liệu đã được giải nén đầy đủ, không cần truyền `--archive-path`.
 
 ## 7. Phương pháp phân tích Q1–Q3
 
-### 7.1. Q1 – Performance loss do domain shift
-So sánh ID validation (H0, H3, H4) với OOD validation (H1):
+### 7.1. Q1 – Mức suy giảm hiệu năng do dịch chuyển phân phối
 
-- Accuracy gap = ID Accuracy - OOD Accuracy.
-- Relative accuracy drop = (ID Accuracy - OOD Accuracy) / ID Accuracy × 100%.
+So sánh tập kiểm định ID (H0, H3, H4) với tập kiểm định OOD (H1) của cùng cấu hình. Khi Accuracy được biểu diễn trong khoảng từ 0 đến 1, các chỉ số so sánh được xác định như sau:
 
-Báo cáo thêm AUROC gap và thay đổi Cross Entropy Loss. Gap dương cho thấy metric giảm trên OOD validation; không nên khẳng định domain shift là nguyên nhân duy nhất nếu chưa loại trừ yếu tố khác.
+- Mức suy giảm tuyệt đối (điểm phần trăm): `(Accuracy_ID - Accuracy_OOD) × 100`.
+- Mức suy giảm tương đối (%): `(Accuracy_ID - Accuracy_OOD) / Accuracy_ID × 100`, với `Accuracy_ID > 0`.
+- Chênh lệch AUROC: `AUROC_ID - AUROC_OOD`.
+- Mức thay đổi mất mát: `Loss_OOD - Loss_ID`.
 
-### 7.2. Q2 – Hiệu quả của augmentation
-So sánh cùng seed giữa erm và erm_aug, đồng thời giữa group_dro và group_dro_aug.
+Chênh lệch dương của Accuracy hoặc AUROC biểu thị hiệu năng thấp hơn trên OOD; chênh lệch mất mát dương biểu thị mất mát tăng trên OOD. Phiên bản `analysis.py` hiện tại tự động tổng hợp mức suy giảm độ chính xác tuyệt đối và vẽ đường mất mát theo epoch. Mức suy giảm tương đối và chênh lệch AUROC/Loss là các phép phân tích bổ sung có thể tính từ các chỉ số đã lưu.
 
-OOD delta = OOD metric (augmentation) - OOD metric (baseline). Với Accuracy/AUROC, delta dương thường tốt hơn; với Loss, delta âm thường tốt hơn. Phải xác nhận augmentation được bật ở training và validation/test vẫn giữ transform cố định.
+Biểu đồ mất mát gồm bốn ô tương ứng với bốn cấu hình, mỗi ô thể hiện mất mát huấn luyện, kiểm định ID và kiểm định OOD. Vùng mờ thể hiện ±1 độ lệch chuẩn mẫu giữa các lần chạy khi có đủ lịch sử, không phải khoảng tin cậy thống kê. Sự chênh lệch ID–OOD phản ánh kết quả dưới điều kiện phân chia theo miền, không mặc nhiên chứng minh dịch chuyển miền là nguyên nhân duy nhất.
 
-### 7.3. Q3 – Average Risk và Worst-Domain Risk
-So sánh ERM với GroupDRO bằng:
-- Average risk validation: trung bình risk của H0, H3, H4, H1.
-- Worst-domain risk validation: risk lớn nhất trong bốn hospital validation.
-- Worst seen risk: lớn nhất trong H0, H3, H4.
-- Worst unseen validation risk: risk của H1.
-- Accuracy/risk riêng từng hospital.
+### 7.2. Q2 – Hiệu quả của tăng cường dữ liệu
 
-H2 test được báo cáo riêng sau khi chốt mô hình. avg_risk_all5_posthoc và worst_risk_all5_posthoc chỉ là thống kê hậu nghiệm trên cả năm hospital, không phải metric Q3 chính để chọn mô hình.
+So sánh các cấu hình có và không tăng cường dữ liệu trong cùng phương pháp tối ưu:
+
+- `erm` và `erm_aug`.
+- `group_dro` và `group_dro_aug`.
+
+Các lần chạy được ghép cặp theo cùng seed. Mức thay đổi độ chính xác OOD tính bằng điểm phần trăm:
+
+`Delta = (Accuracy_OOD_aug - Accuracy_OOD_base) × 100`
+
+Chương trình lấy trung bình mức thay đổi của các cặp hợp lệ và thông báo số cặp được sử dụng. Delta dương thể hiện độ chính xác OOD tăng. Khi phân tích bổ sung AUROC hoặc Loss từ dữ liệu đã lưu, sử dụng `Metric_aug - Metric_base`: với AUROC, giá trị dương thường tốt hơn; với Loss, giá trị âm thường tốt hơn. Tăng cường dữ liệu chỉ được bật ở tập huấn luyện, còn tập kiểm định và kiểm tra giữ nguyên phép biến đổi cố định.
+
+### 7.3. Q3 – Rủi ro trung bình và rủi ro miền xấu nhất
+
+So sánh ERM với Group DRO trong hai điều kiện có và không tăng cường dữ liệu. Gọi `R_Hi` là Cross Entropy trung bình trên các mẫu đánh giá tại bệnh viện Hi.
+
+| Chỉ số | Cách xác định trên các miền kiểm định |
+|---|---|
+| Average Group Risk | `(R_H0 + R_H1 + R_H3 + R_H4) / 4` |
+| Worst-Domain Risk | `max(R_H0, R_H1, R_H3, R_H4)` |
+| Worst seen risk | `max(R_H0, R_H3, R_H4)` |
+| Worst unseen validation risk | `R_H1` |
+| Accuracy/risk theo bệnh viện | Tính riêng trên từng bệnh viện |
+
+Rủi ro trung bình theo miền khi đánh giá có trọng số bằng nhau giữa các bệnh viện, khác với mục tiêu ERM tính trung bình theo mẫu huấn luyện. Group DRO điều chỉnh trọng số trên các nhóm huấn luyện, không trực tiếp tối ưu trên H1 hoặc H2.
+
+Hai chỉ số chính dùng trong biểu đồ Q3 là `avg_risk_val4` và `worst_risk_val4`. Các chỉ số rủi ro theo miền đã/chưa quan sát được lưu để phân tích bổ sung. H2 thuộc tập kiểm tra cuối cùng; `avg_risk_all5_posthoc` và `worst_risk_all5_posthoc` chỉ phục vụ phân tích hậu nghiệm trên cả năm bệnh viện, không thay thế Q3 kiểm định và không dùng để lựa chọn mô hình.
 
 ## 8. Quy tắc đánh giá công bằng
-1. Dùng split chính thức của WILDS và giữ nguyên metadata hospital.
-2. Không dùng H2 test để chọn checkpoint hoặc tuning.
-3. Giữ cùng kiến trúc, optimizer, learning rate, batch size và epoch giữa các cấu hình, trừ yếu tố đang nghiên cứu.
-4. Augmentation chỉ áp dụng ở training; validation/test dùng transform cố định.
-5. So sánh paired theo cùng random seeds và báo cáo mean ± standard deviation.
-6. Ghi rõ GroupDRO hiện là stochastic minibatch approximation.
-7. Lưu cấu hình, phiên bản thư viện và kết quả để có thể tái lập.
 
-## 9. Kết quả cần trình bày
+1. Sử dụng cách phân chia chính thức của WILDS, giữ nguyên mã bệnh viện trong metadata và không trộn các tập dữ liệu.
+2. Chọn checkpoint theo độ chính xác kiểm định ID; không sử dụng H2 để lựa chọn checkpoint hoặc điều chỉnh siêu tham số.
+3. Giữ nhất quán kiến trúc, bộ tối ưu, tốc độ học, batch size và số epoch giữa các cấu hình, ngoại trừ phương pháp tối ưu và tăng cường dữ liệu đang được khảo sát.
+4. Chỉ áp dụng tăng cường dữ liệu trên tập huấn luyện; sử dụng phép biến đổi cố định trên tập kiểm định và kiểm tra.
+5. So sánh các cấu hình theo cùng tập seed, ghép cặp seed khi đánh giá tăng cường dữ liệu; khi tổng hợp thực nghiệm, trình bày trung bình, độ lệch chuẩn và số lần chạy hợp lệ. Các chỉ số bổ sung chưa được `analysis.py` tổng hợp tự động có thể tính riêng từ dữ liệu đã lưu.
+6. Ghi rõ Group DRO được triển khai theo xấp xỉ minibatch; phân biệt mất mát trung bình theo mẫu được ghi trong lịch sử với hàm mục tiêu Group DRO.
+7. Lưu cấu hình huấn luyện, phiên bản thư viện và các tệp đầu ra tương ứng để hỗ trợ tái lập thực nghiệm.
+8. Phân biệt đánh giá Q3 trên bốn bệnh viện kiểm định với thống kê hậu nghiệm trên năm bệnh viện; kiểm tra độ đầy đủ dữ liệu trước khi so sánh.
 
-| Model | ID Acc | OOD Acc | ID AUROC | OOD AUROC | Validation Avg Risk | Validation Worst Risk |
-|---|---:|---:|---:|---:|---:|---:|
-| ERM | ... | ... | ... | ... | ... | ... |
-| ERM + Augmentation | ... | ... | ... | ... | ... | ... |
-| GroupDRO | ... | ... | ... | ... | ... | ... |
-| GroupDRO + Augmentation | ... | ... | ... | ... | ... | ... |
+## 9. Tài liệu tham khảo
 
-Điền bảng bằng kết quả thực tế từ metrics.csv, không ghi số liệu minh họa như kết quả thực nghiệm. Khi tổng hợp nhiều seed, báo cáo mean ± standard deviation và số paired seeds cho Q2.
+1. Koh et al. (2021). *WILDS: A Benchmark of in-the-Wild Distribution Shifts*. ICML. https://proceedings.mlr.press/v139/koh21a.html
+2. Gulrajani & Lopez-Paz (2021). *In Search of Lost Domain Generalization*. ICLR. https://arxiv.org/abs/2007.01434
+3. Sagawa et al. (2020). *Distributionally Robust Neural Networks for Group Shifts: On the Importance of Regularization for Worst-Case Generalization*. ICLR. https://arxiv.org/abs/1911.08731
+4. Shorten & Khoshgoftaar (2019). *A Survey on Image Data Augmentation for Deep Learning*. Journal of Big Data. https://doi.org/10.1186/s40537-019-0197-0
+5. Miller et al. (2021). *Accuracy on the Line: On the Strong Correlation Between Out-of-Distribution and In-Distribution Generalization*. ICML. https://proceedings.mlr.press/v139/miller21b.html
+6. Gao et al. (2023). *Out-of-Domain Robustness via Targeted Augmentations*. ICML. https://proceedings.mlr.press/v202/gao23g.html
 
-## 10. Giới hạn của dự án
-- Camelyon17 chỉ đại diện cho một benchmark, không bao quát mọi domain shift trong dữ liệu y tế.
-- Augmentation có thể không mô phỏng đầy đủ khác biệt giữa bệnh viện.
-- GroupDRO trong code là stochastic minibatch approximation, không phải exact full-batch implementation.
-- Kết quả phụ thuộc seed, số epoch, hyperparameter và cách chọn checkpoint.
-- ResNet-18 là baseline, chưa đại diện cho mọi kiến trúc Deep Learning.
-- Đây là nghiên cứu học thuật, không phải hệ thống chẩn đoán lâm sàng.
-
-## 11. Quản lý dữ liệu và mã nguồn
-Không commit dataset, ảnh mô bệnh học, checkpoint lớn hoặc log runtime lên GitHub. Chỉ lưu mã nguồn và tài liệu. Kiểm tra git status và git ls-files trước khi commit, đặc biệt nếu dữ liệu/checkpoint từng được thêm vào repository.
-
-## 12. Tài liệu tham khảo
-1. Koh et al. (2021), *WILDS: A Benchmark of in-the-Wild Distribution Shifts*. ICML. https://proceedings.mlr.press/v139/koh21a.html
-2. WILDS official website: https://wilds.stanford.edu/
-3. WILDS source code: https://github.com/p-lambda/wilds
-4. PyTorch documentation: https://pytorch.org/docs/stable/index.html
-5. Torchvision documentation: https://pytorch.org/vision/stable/index.html
+Tài liệu kỹ thuật: [WILDS](https://wilds.stanford.edu/), [mã nguồn WILDS](https://github.com/p-lambda/wilds), [PyTorch](https://pytorch.org/docs/stable/index.html), [Torchvision](https://pytorch.org/vision/stable/index.html).
